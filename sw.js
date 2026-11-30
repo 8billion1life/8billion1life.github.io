@@ -1,5 +1,5 @@
 // 8 Milyar 1 Hayat – çevrimdışı önbellek. Sürüm değişince CACHE adını artır.
-const CACHE = 'b1h-v3';
+const CACHE = 'b1h-v4';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './maskable-512.png'];
 const CDN = ['https://cdn.tailwindcss.com'];
 

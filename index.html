@@ -150,6 +150,23 @@
         @keyframes chipPop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
         #event-list .recap { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; padding: .6rem .8rem; border-radius: 14px; background: rgba(232,180,92,.07); border: 1px solid rgba(232,180,92,.22); font-size: .8rem; line-height: 1.4; color: #cbd5e1; animation: rcIn .5s cubic-bezier(.16,1,.3,1) both; }
         #event-list .recap .rt { flex: 1 1 220px; }
+        /* Görselli seçenek kartları: mobilde yatay (küçük resim solda), geniş ekranda dikey (resim üstte) */
+        #choices-container .dcard.has-img { padding: 0; gap: 0; align-items: stretch; overflow: hidden; min-height: 84px; }
+        #choices-container .dcard .dc-pic { flex: none; position: relative; width: 104px; background: #0b1220; overflow: hidden; }
+        #choices-container .dcard .dc-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s cubic-bezier(.2,.7,.2,1), opacity .5s; animation: picIn .6s ease both; }
+        @keyframes picIn { from { opacity: 0; } to { opacity: 1; } }
+        #choices-container .dcard.has-img .dc-k { position: absolute; left: 8px; top: 8px; width: 24px; height: 24px; border-radius: 8px; font-size: .74rem; background: rgba(7,11,20,.78); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 2; }
+        #choices-container .dcard.has-img .dc-t { padding: .75rem .4rem .75rem 1rem; align-self: center; }
+        #choices-container .dcard.has-img .dc-go { padding-right: .8rem; align-self: center; }
+        @media (hover: hover) { #choices-container .dcard.has-img:hover .dc-pic img { transform: scale(1.07); } }
+        @media (min-width: 640px) {
+            #choices-container .vgrid.has-imgs { grid-template-columns: repeat(2, 1fr); }
+            #choices-container .vgrid.has-imgs.n3 .dcard:last-child:nth-child(odd) { grid-column: 1 / -1; }
+            #choices-container .dcard.has-img { flex-direction: column; min-height: 0; }
+            #choices-container .dcard .dc-pic { width: 100%; aspect-ratio: 2.2 / 1; max-height: 150px; }
+            #choices-container .dcard.has-img .dc-t { padding: .8rem 1rem .9rem; align-self: stretch; }
+            #choices-container .dcard.has-img .dc-go { display: none; }
+        }
         /* Odak: kartlar çıkınca çevre soluklaşır */
         body.choosing #event-list, body.choosing #status-bars, body.choosing #news-panel, body.choosing #story-header-bar { opacity: .4; filter: saturate(.75); }
         #event-list, #status-bars, #news-panel, #story-header-bar { transition: opacity .5s, filter .5s; }
@@ -1994,11 +2011,17 @@ function renderYear() {
 
 function showChoices() {
   const cat = (typeof Cards !== "undefined") ? Cards.classify(current.ev, gameState) : "career";
-  let html = `<div class="vc-head">Ne Yapacaksın?</div><div class="vgrid n${current.choices.length}">`;
-  current.choices.forEach((ch, i) => { html += choiceCard(ch, i, cat); });
-  html += `</div>`;
-  document.getElementById("choices-container").innerHTML = html;
-  if (typeof Cards !== "undefined") Cards.focus();
+  const token = renderToken, ev = current.ev, n = current.choices.length;
+  const draw = imgs => {
+    if (token !== renderToken || !current || current.ev !== ev || !gameState.active) return;
+    imgs = imgs || [];
+    let html = `<div class="vc-head">Ne Yapacaksın?</div><div class="vgrid n${n}${imgs.some(Boolean) ? " has-imgs" : ""}">`;
+    current.choices.forEach((ch, i) => { html += choiceCard(ch, i, cat, imgs[i]); });
+    html += `</div>`;
+    document.getElementById("choices-container").innerHTML = html;
+    if (typeof Cards !== "undefined") Cards.focus();
+  };
+  if (typeof Cards !== "undefined" && Cards.choiceImgs) Cards.choiceImgs(ev, n).then(draw); else draw([]);
 }
 // ===== MOTOR (2): sonuçlar, zorluk, doğa olayları, son, e-posta =====
 const scaleHM = v => v > 0 ? Math.round(v * 0.7) : Math.round(v * 1.2);
@@ -3375,6 +3398,15 @@ const Cards = (function () {
     for (const u of list) if (await exists(u)) return u;
     return null;
   }
+  // ---- Seçenek kartı görselleri: assets/choices/{olayId}_{a|b|c|d}.webp (yoksa görselsiz sade kart) ----
+  const CHOICE_DIR = "assets/choices/", chMemo = {};
+  function choiceImgsRaw(ev, n) {
+    const id = String(ev.id || "").replace(/[^a-z0-9_\-]/gi, "");
+    if (!id || window.__fast) return Promise.resolve([]);
+    const k = id + ":" + n;
+    return chMemo[k] || (chMemo[k] = Promise.all(Array.from({ length: Math.min(n, 4) }, (_, i) => { const u = CHOICE_DIR + id + "_" + "abcd"[i] + ".webp"; return exists(u).then(ok => (ok ? u : null)); })));
+  }
+  const choiceImgs = (ev, n) => Promise.race([choiceImgsRaw(ev, n), new Promise(r => setTimeout(() => r([]), 500))]);
   let lastSrc = null;
   function attachImage(scene, url) {
     if (!scene || !scene.isConnected || !url) return;
@@ -3419,6 +3451,7 @@ const Cards = (function () {
     wrap.innerHTML = sceneHtml(cat, gameState);
     const sc = wrap.firstChild; list.insertBefore(sc, h3 || list.firstChild);
     theme(cat, gameState); toTop(list);
+    if (current.choices) choiceImgsRaw(ev, current.choices.length);   // seçenek görsellerini önceden yokla (hikaye okunurken)
     resolveSceneUrl(ev, gameState, cat).then(url => { if (url && current && current.ev === ev) attachImage(sc, url); });
   }
 
@@ -3444,13 +3477,14 @@ const Cards = (function () {
     const cb = document.getElementById("choices-container");
     if (cb) new MutationObserver(() => { if (!cb.querySelector(".dcard")) unfocus(); }).observe(cb, { childList: true });
   }
-  return { init, classify, sceneHtml, theme, stageOf, focus, unfocus, resolveSceneUrl };
+  return { init, classify, sceneHtml, theme, stageOf, focus, unfocus, resolveSceneUrl, choiceImgs };
 })();
 
 // ---- Karar kartı: koyu, sade tipografi + harf rozeti ----
-function choiceCard(ch, i) {
+function choiceCard(ch, i, cat, img) {
   const raw = String(ch.text || "").replace(/^((?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator})*)\s*/u, "");
-  return `<button onclick="makeChoice(${i})" class="dcard" style="--i:${i}"><span class="dc-k">${"ABCDEFGH"[i] || i + 1}</span><span class="dc-t">${raw}</span><span class="dc-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></button>`;
+  const pic = img ? `<span class="dc-pic"><img src="${img}" alt="" decoding="async"></span>` : "";
+  return `<button onclick="makeChoice(${i})" class="dcard${img ? " has-img" : ""}" style="--i:${i}">${pic}<span class="dc-k">${"ABCDEFGH"[i] || i + 1}</span><span class="dc-t">${raw}</span><span class="dc-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></button>`;
 }
 
 // Seçim animasyonu: seçilen kart parlar, diğerleri solar; sonra asıl makeChoice çalışır

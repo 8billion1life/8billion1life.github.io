@@ -112,7 +112,7 @@
         @property --a2 { syntax: '<color>'; inherits: true; initial-value: #f59e0b; }
         #atmos { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .30; transition: --a1 1.8s ease, --a2 1.8s ease; --a1: #3b82f6; --a2: #f59e0b;
             background: radial-gradient(820px 520px at 88% -6%, var(--a1), transparent 66%), radial-gradient(760px 520px at 4% 108%, var(--a2), transparent 66%); }
-        .scene { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #070b14; border: 1px solid rgba(232,180,92,.16); box-shadow: 0 18px 50px rgba(0,0,0,.55); isolation: isolate; transform: translateZ(0); animation: sceneIn .8s cubic-bezier(.16,1,.3,1) both; }
+        .scene { position: relative; aspect-ratio: 16 / 9; max-height: min(30vh, 320px); min-height: 130px; width: 100%; border-radius: 18px; overflow: hidden; background: #070b14; border: 1px solid rgba(232,180,92,.16); box-shadow: 0 18px 50px rgba(0,0,0,.55); isolation: isolate; transform: translateZ(0); animation: sceneIn .8s cubic-bezier(.16,1,.3,1) both; }
         @keyframes sceneIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
         .sc-fb { position: absolute; inset: 0; background: radial-gradient(75% 90% at 72% 18%, color-mix(in srgb, var(--cat, #e8b45c) 22%, transparent), transparent 70%), linear-gradient(165deg, var(--g1, #1a2438), var(--g2, #090d18)); }
         .sc-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: transform, opacity; }
@@ -148,6 +148,8 @@
         #choices-container .rchips > span { animation: chipPop .45s cubic-bezier(.3,1.6,.5,1) both; }
         #choices-container .rchips > span:nth-child(2) { animation-delay: .08s; } #choices-container .rchips > span:nth-child(3) { animation-delay: .16s; } #choices-container .rchips > span:nth-child(n+4) { animation-delay: .24s; }
         @keyframes chipPop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+        #event-list .recap { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .7rem; padding: .6rem .8rem; border-radius: 14px; background: rgba(232,180,92,.07); border: 1px solid rgba(232,180,92,.22); font-size: .8rem; line-height: 1.4; color: #cbd5e1; animation: rcIn .5s cubic-bezier(.16,1,.3,1) both; }
+        #event-list .recap .rt { flex: 1 1 220px; }
         /* Odak: kartlar çıkınca çevre soluklaşır */
         body.choosing #event-list, body.choosing #status-bars, body.choosing #news-panel, body.choosing #story-header-bar { opacity: .4; filter: saturate(.75); }
         #event-list, #status-bars, #news-panel, #story-header-bar { transition: opacity .5s, filter .5s; }
@@ -1969,11 +1971,13 @@ function renderYear() {
   const storyDiv = document.getElementById("story-content");
   storyDiv.innerHTML = `<div class="text-center py-6 text-amber-400 font-medium animate-pulse">Hayat akıyor...</div>`;
   const ok = () => token === renderToken && gameState.active;
+  const rc = window.__recap; window.__recap = null;
+  const recap = rc ? `<div class="recap"><div class="rt">${rc.res}</div><div class="rchips flex flex-wrap gap-2">${rc.chips}</div></div>` : "";
   const report = g.report.length ? `<div class="bg-red-500/10 border border-red-500/30 rounded-2xl p-4 text-sm space-y-1"><div class="font-bold text-red-300">📰 Geçen yıldan haberler</div>${g.report.map(r => `<div class="text-slate-200">${r}</div>`).join("")}</div>` : "";
 
   setTimeout(() => {
     if (!ok()) return;
-    storyDiv.innerHTML = `<div class="fade-in space-y-3" id="event-list">${report}<h3 class="text-lg font-bold text-amber-400">${ev.title}</h3></div>`;
+    storyDiv.innerHTML = `<div class="fade-in space-y-3" id="event-list">${recap}${report}<h3 class="text-lg font-bold text-amber-400">${ev.title}</h3></div>`;
     story.forEach((line, i) => {
       setTimeout(() => {
         if (!ok()) return;
@@ -2051,15 +2055,17 @@ function makeChoice(i) {
   if (g.country !== before.c) chips += chip(`✈️ ${g.country.flag} ${g.country.name}`, amb);
   if (g.job !== before.job) chips += chip(`💼 ${g.job}`, amb);
   if (g.annualSalary !== before.s) chips += chip(`💵 Yıllık gelir: ${fmt(g.annualSalary)} ${cur}`, g.annualSalary > before.s ? good : badc);
-  document.getElementById("choices-container").innerHTML = `
-    <div class="fade-in space-y-4 mt-4">
-      <div class="rcard bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-sm sm:text-base text-slate-100">${(current && current.nm ? current.nm(res || "Karar verildi.") : (res || "Karar verildi."))}</div>
-      <div class="rchips flex flex-wrap gap-2">${chips}</div>
-      <button onclick="nextYear()" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 rounded-2xl shadow-lg transition text-sm sm:text-base">Sonraki Yıl ▶</button>
-    </div>`;
+  window.__recap = { res: (current && current.nm ? current.nm(res || "Karar verildi.") : (res || "Karar verildi.")), chips };
+  document.getElementById("choices-container").innerHTML = "";
+  clearTimeout(advTimer);
+  const g0 = g, tk0 = renderToken;
+  const wait = window.__fast || (window.__auto && window.__turbo < .4) ? 0 : window.__auto ? Math.round(1600 * window.__turbo) : 700;
+  advTimer = setTimeout(() => { if (gameState !== g0 || renderToken !== tk0 || !g0.active) return; nextYear(); }, wait);
 }
 
+let advTimer = null;
 function nextYear() {
+  clearTimeout(advTimer);
   if (!gameState.active) return;
   const reason = tick();
   updateUI();
@@ -2269,7 +2275,7 @@ function lifeChart() {
 }
 
 function triggerGameOver(reason) {
-  const g = gameState;
+  const g = gameState; window.__recap = null; clearTimeout(advTimer);
   g.active = false; g.endReason = reason; document.body.classList.add("is-dead"); if (typeof stopAuto === "function") stopAuto();
   renderToken++;
   document.getElementById("status-bars").classList.add("hidden");
@@ -3396,13 +3402,23 @@ const Cards = (function () {
     const card = document.getElementById("story-card"); if (card) card.style.setProperty("--cat", (PAL[cat] || PAL.career)[2]);
   }
 
+  function topOffset() { const hdr = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--hdr")) || 72, bars = document.getElementById("status-bars"); return hdr + 6 + ((bars && bars.offsetHeight) || 0) + 8; }
+  // Yeni olay başlığı sticky barın hemen altına gelsin. Sayfa henüz kısayken tavan yetmeyebilir; metin geldikçe birkaç kez tekrar dener (kullanıcı kaydırırsa bırakır).
+  function toTop(list) {
+    if (window.__fast) return;
+    let touched = false; const stop = () => { touched = true; };
+    ["wheel", "touchstart", "keydown"].forEach(t => window.addEventListener(t, stop, { once: true, passive: true }));
+    const go = () => { if (touched || !list.isConnected) return; const y = list.getBoundingClientRect().top + window.scrollY - topOffset(); if (Math.abs(y - window.scrollY) > 4) window.scrollTo({ top: Math.max(0, y), behavior: window.__auto ? "auto" : "smooth" }); };
+    go(); [450, 1000, 1700].forEach(t => setTimeout(go, t));
+  }
+
   function inject() {
     const list = document.getElementById("event-list");
     if (!list || list.querySelector(".scene") || typeof gameState === "undefined" || !gameState || !gameState.active || typeof current === "undefined" || !current || !current.ev) return;
     const ev = current.ev, cat = classify(ev, gameState), h3 = list.querySelector("h3"), wrap = document.createElement("div");
     wrap.innerHTML = sceneHtml(cat, gameState);
     const sc = wrap.firstChild; list.insertBefore(sc, h3 || list.firstChild);
-    theme(cat, gameState);
+    theme(cat, gameState); toTop(list);
     resolveSceneUrl(ev, gameState, cat).then(url => { if (url && current && current.ev === ev) attachImage(sc, url); });
   }
 
@@ -3413,7 +3429,10 @@ const Cards = (function () {
     setTimeout(() => {
       const c = document.getElementById("choices-container"); if (!c || !document.body.classList.contains("choosing")) return;
       const r = c.getBoundingClientRect(), vh = window.innerHeight;
-      window.scrollBy({ top: r.height < vh * .92 ? r.top + r.height / 2 - vh / 2 : r.top - 12, behavior: "smooth" });
+      let dy = r.bottom - (vh - 12);                 // kartların altı görünene kadar
+      if (dy <= 0) return;
+      dy = Math.min(dy, r.top - topOffset());        // ama kartların başı sticky barın altına girmesin
+      if (dy > 0) window.scrollBy({ top: dy, behavior: window.__auto ? "auto" : "smooth" });
     }, 220);
   }
   function unfocus() { document.body.classList.remove("choosing"); }
@@ -3443,7 +3462,7 @@ function choiceCard(ch, i) {
     if (busy) return;
     if (window.__fast || window.__auto || !cards.length || (typeof locked !== "undefined" && locked)) return run(i);
     busy = true; cards.forEach((c, k) => c.classList.add(k === i ? "picked" : "out"));
-    setTimeout(() => { busy = false; run(i); if (!window.__fast) { const c = document.getElementById("choices-container"); if (c) c.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }, 240);
+    setTimeout(() => { busy = false; run(i); }, 240);
   };
 })();
 if (document.readyState !== "loading") Cards.init(); else document.addEventListener("DOMContentLoaded", Cards.init);

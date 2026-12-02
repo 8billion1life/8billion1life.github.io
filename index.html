@@ -214,6 +214,12 @@
         main.shake { animation: shakeIt .42s cubic-bezier(.36,.07,.19,.97); }
         @keyframes shakeIt { 10%, 90% { transform: translate3d(calc(var(--sk, 4px) * -.4), 0, 0); } 20%, 80% { transform: translate3d(calc(var(--sk, 4px) * .8), calc(var(--sk, 4px) * .3), 0); } 30%, 50%, 70% { transform: translate3d(calc(var(--sk, 4px) * -1), calc(var(--sk, 4px) * -.3), 0); } 40%, 60% { transform: translate3d(var(--sk, 4px), 0, 0); } }
         @media (prefers-reduced-motion: reduce) { main.shake, #danger.on, #bar-health::after, #bar-happiness::after, .bar-low { animation: none !important; } }
+        /* ===== Ses düğmeleri ===== */
+        .snd-b { width: 36px; height: 36px; flex: none; border-radius: 12px; display: grid; place-items: center; background: #1e293b; border: 1px solid rgba(100,116,139,.45); color: #cbd5e1; font-size: 1rem; line-height: 1; cursor: pointer; transition: background .2s, opacity .2s, border-color .2s, box-shadow .2s; -webkit-tap-highlight-color: transparent; }
+        .snd-b:hover { background: #273449; }
+        .snd-b.off { opacity: .55; }
+        #mus-btn.on { border-color: rgba(232,180,92,.75); box-shadow: 0 0 0 1px rgba(232,180,92,.25); }
+        @media (max-width: 479px) { .snd-b { width: 32px; height: 32px; font-size: .92rem; } #feedback-btn-label { display: none; } header > div:last-child { gap: .4rem !important; } }
     </style>
 </head>
 <body class="bg-darkbg text-slate-100 min-h-screen flex flex-col justify-between selection:bg-amber-500 selection:text-slate-950">
@@ -3673,6 +3679,185 @@ const Juice = (function () {
   triggerGameOver = function () { Juice.danger(1); return _go.apply(this, arguments); };
 })();
 if (document.readyState !== "loading") Juice.init(); else document.addEventListener("DOMContentLoaded", Juice.init);
+
+// ================= Ses motoru (Web Audio, harici dosya yok) =================
+// Ses efektleri varsayılan AÇIK, ambiyans müziği varsayılan KAPALI. İlk dokunuşta açılır (iOS uyumlu).
+// Juice.listeners kanalına abone olur: delta / confetti / danger. Tercih localStorage'da saklanır.
+const Sfx = (function () {
+  let ctx = null, master = null, sfxBus = null, musBus = null, rev = null, noiseBuf = null, analyser = null, unlocked = false, ending = false, pending = null;
+  const st = (() => { try { const o = JSON.parse(localStorage.getItem("b1h_snd") || "null"); if (o) return { on: o.on !== false, music: !!o.music }; } catch (e) { } return { on: true, music: false }; })();
+  const save = () => { try { localStorage.setItem("b1h_snd", JSON.stringify(st)); } catch (e) { } };
+  const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+  const last = {};
+  const gate = (k, gap) => { const n = performance.now(); if (last[k] && n - last[k] < gap) return false; last[k] = n; return true; };
+
+  function impulse(sec, decay) {
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+    return b;
+  }
+  function ensure() {
+    if (ctx) return ctx;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    try { ctx = new AC(); } catch (e) { return null; }
+    master = ctx.createGain(); master.gain.value = st.on ? 1 : 0; master.connect(ctx.destination);
+    if (window.__sfxTest) { analyser = ctx.createAnalyser(); analyser.fftSize = 2048; master.connect(analyser); }
+    sfxBus = ctx.createGain(); sfxBus.gain.value = .6; sfxBus.connect(master);
+    musBus = ctx.createGain(); musBus.gain.value = .5; musBus.connect(master);
+    rev = ctx.createConvolver(); rev.buffer = impulse(2.6, 2.4);
+    const rg = ctx.createGain(); rg.gain.value = .5; rev.connect(rg); rg.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    return ctx;
+  }
+
+  // ---- temel yapı taşları ----
+  function tone(o) {
+    const t0 = ctx.currentTime + (o.t || 0), dur = o.dur || .2, g = ctx.createGain(), os = ctx.createOscillator();
+    os.type = o.type || "sine"; os.frequency.setValueAtTime(o.f, t0);
+    if (o.f2) os.frequency.exponentialRampToValueAtTime(o.f2, t0 + dur * .9);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(o.gain || .2, t0 + (o.a || .006)); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    os.connect(g); g.connect(sfxBus);
+    if (o.send) { const s = ctx.createGain(); s.gain.value = o.send; g.connect(s); s.connect(rev); }
+    os.start(t0); os.stop(t0 + dur + .05);
+  }
+  function noise(o) {
+    const t0 = ctx.currentTime + (o.t || 0), dur = o.dur || .3, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; s.loop = true; f.type = o.ftype || "lowpass"; f.frequency.setValueAtTime(o.f || 400, t0);
+    if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t0 + dur);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(o.gain || .2, t0 + (o.a || .01)); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
+    s.connect(f); f.connect(g); g.connect(sfxBus); s.start(t0); s.stop(t0 + dur + .05);
+  }
+
+  // ---- sesler ----
+  const SND = {
+    tick() { tone({ f: 900, f2: 520, dur: .05, type: "triangle", gain: .16 }); },
+    select() { tone({ f: 520, f2: 780, dur: .1, type: "triangle", gain: .22 }); tone({ t: .035, f: 1040, dur: .16, gain: .09, send: .3 }); },
+    good() { [523.25, 659.25, 783.99].forEach((f, i) => { tone({ t: i * .075, f, dur: .38, type: "triangle", gain: .17, send: .35 }); tone({ t: i * .075, f: f * 2, dur: .25, gain: .05 }); }); },
+    bad() { tone({ f: 233, f2: 174, dur: .45, gain: .26 }); tone({ t: .02, f: 117, f2: 87, dur: .5, type: "triangle", gain: .16 }); noise({ f: 260, dur: .16, gain: .1 }); },
+    coin() { tone({ f: 1318.5, dur: .1, type: "triangle", gain: .2 }); tone({ t: .075, f: 1760, dur: .45, type: "triangle", gain: .2, send: .3 }); tone({ t: .075, f: 3520, dur: .25, gain: .04 }); },
+    loss() { tone({ f: 330, f2: 140, dur: .5, gain: .22 }); tone({ t: .06, f: 220, f2: 110, dur: .45, type: "triangle", gain: .1 }); },
+    love() { [523.25, 659.25, 783.99, 987.77, 1318.5].forEach((f, i) => tone({ t: i * .1, f, dur: .9, gain: .13, send: .7 })); },
+    birth() { [392, 493.88, 587.33, 783.99].forEach((f, i) => tone({ t: i * .17, f, dur: .75, type: "triangle", gain: .15, send: .6 })); },
+    gold() { [1046.5, 1318.5, 1568, 1760, 2093, 2637].forEach((f, i) => { tone({ t: i * .055, f, dur: .3, type: "triangle", gain: .13, send: .25 }); }); },
+    danger() { noise({ f: 140, f2: 70, dur: .9, gain: .32, a: .03 }); tone({ f: 110, dur: 1, gain: .17, a: .05 }); tone({ f: 116.5, dur: 1, gain: .14, a: .05 }); },
+    gameover() { [220, 261.63, 329.63].forEach((f, i) => tone({ t: i * .05, f, dur: 2.8, gain: .17, a: .03, send: .9 })); tone({ t: .5, f: 110, f2: 82, dur: 3, gain: .2, a: .1, send: .5 }); },
+    start() { [392, 523.25, 659.25].forEach((f, i) => tone({ t: i * .12, f, dur: .55, type: "triangle", gain: .14, send: .5 })); }
+  };
+  const CRIT = { gameover: 1, danger: 1 };
+  function play(name) {
+    if (window.__fast || !st.on || !unlocked || !ensure() || !SND[name]) return;
+    if (window.__auto && window.__turbo < .4 && !CRIT[name]) return;       // hızlı otomatik oynatmada sadece önemli sesler
+    if (!gate(name, 70)) return;
+    try { if (ctx.state === "suspended") ctx.resume(); SND[name](); } catch (e) { }
+  }
+
+  // ---- ambiyans müzik (prosedürel, sakin) ----
+  const MOODS = {
+    calm: [[45, 57, 60, 64, 71], [41, 57, 60, 64, 69], [48, 55, 60, 64, 71], [43, 55, 59, 62, 66]],
+    warm: [[48, 55, 64, 67, 74], [43, 55, 62, 67, 71], [45, 57, 64, 67, 72], [41, 57, 60, 65, 72]],
+    tense: [[38, 57, 62, 65, 69], [34, 53, 58, 62, 65], [43, 55, 58, 62, 67], [45, 57, 61, 64, 69]],
+    wistful: [[41, 57, 60, 64, 67], [40, 55, 59, 62, 66], [38, 57, 60, 65, 69], [36, 55, 59, 64, 67]]
+  };
+  const moodNow = () => { const c = document.body.dataset.cat; return c === "crisis" ? "tense" : (c === "oldage" || c === "health") ? "wistful" : (c === "baby" || c === "childhood" || c === "romance") ? "warm" : "calm"; };
+  const CH_LEN = 6.5;
+  let sess = null, timer = null, nextT = 0, step = 0;
+  function chord(t0, notes) {
+    const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1100; lp.Q.value = .3; lp.connect(sess.bus);
+    notes.forEach((n, i) => {
+      const f = mtof(n); [["sine", 0], ["triangle", 5]].forEach(([type, det]) => {
+        const os = ctx.createOscillator(), g = ctx.createGain(); os.type = type; os.frequency.value = f; os.detune.value = det + (i % 2 ? 3 : -3);
+        const pk = .03 / (type === "triangle" ? 2 : 1), end = t0 + CH_LEN + 2;
+        g.gain.setValueAtTime(.0001, t0); g.gain.linearRampToValueAtTime(pk, t0 + 2.2); g.gain.setValueAtTime(pk, t0 + CH_LEN - .4); g.gain.linearRampToValueAtTime(.0001, end);
+        os.connect(g); g.connect(lp); os.start(t0); os.stop(end + .1);
+      });
+    });
+    for (let k = 0; k < 3; k++) {                                   // seyrek, yumuşak notalar
+      if (Math.random() < .25) continue;
+      const n = notes[1 + Math.floor(Math.random() * (notes.length - 1))] + 12, tt = t0 + .6 + Math.random() * (CH_LEN - 1.4);
+      const os = ctx.createOscillator(), g = ctx.createGain(); os.type = "sine"; os.frequency.value = mtof(n);
+      g.gain.setValueAtTime(.0001, tt); g.gain.exponentialRampToValueAtTime(.055, tt + .02); g.gain.exponentialRampToValueAtTime(.0001, tt + 2);
+      os.connect(g); g.connect(sess.bus); os.start(tt); os.stop(tt + 2.1);
+    }
+  }
+  function pump() {
+    if (!sess || !ctx) return;
+    while (nextT < ctx.currentTime + 1.6) { const seq = MOODS[moodNow()]; chord(nextT, seq[step % 4]); nextT += CH_LEN; step++; }
+  }
+  function startMusic() {
+    if (sess || window.__fast || !st.on || !st.music || !unlocked || !ensure()) return;
+    const bus = ctx.createGain(), send = ctx.createGain(); send.gain.value = .75;
+    bus.gain.setValueAtTime(.0001, ctx.currentTime); bus.gain.linearRampToValueAtTime(1, ctx.currentTime + 2.5);
+    bus.connect(musBus); bus.connect(send); send.connect(rev);
+    sess = { bus, send }; nextT = ctx.currentTime + .15; pump(); timer = setInterval(pump, 400);
+  }
+  function stopMusic() {
+    if (!sess) return; const s = sess; sess = null; clearInterval(timer); timer = null;
+    try { s.bus.gain.cancelScheduledValues(ctx.currentTime); s.bus.gain.setValueAtTime(s.bus.gain.value, ctx.currentTime); s.bus.gain.linearRampToValueAtTime(.0001, ctx.currentTime + .8); } catch (e) { }
+    setTimeout(() => { try { s.bus.disconnect(); s.send.disconnect(); } catch (e) { } }, 1000);
+  }
+
+  // ---- kullanıcı arayüzü ----
+  function paint() {
+    const a = document.getElementById("snd-btn"), m = document.getElementById("mus-btn");
+    if (a) { a.textContent = st.on ? "🔊" : "🔇"; a.classList.toggle("off", !st.on); a.setAttribute("aria-pressed", String(st.on)); a.title = st.on ? "Sesleri kapat" : "Sesleri aç"; }
+    if (m) { m.classList.toggle("on", !!(st.on && st.music)); m.classList.toggle("off", !(st.on && st.music)); m.setAttribute("aria-pressed", String(!!(st.on && st.music))); m.title = st.music ? "Ambiyans müziğini kapat" : "Ambiyans müziğini aç"; }
+  }
+  function toggle() {
+    st.on = !st.on; save(); paint();
+    if (ensure()) { master.gain.setTargetAtTime(st.on ? 1 : 0, ctx.currentTime, .05); if (st.on) { try { ctx.resume(); } catch (e) { } } }
+    if (st.on) { unlocked = true; play("tick"); startMusic(); } else stopMusic();
+  }
+  function toggleMusic() {
+    st.music = !st.music; if (st.music && !st.on) st.on = true; save(); paint();
+    if (ensure()) { master.gain.setTargetAtTime(st.on ? 1 : 0, ctx.currentTime, .05); try { ctx.resume(); } catch (e) { } }
+    unlocked = true;
+    if (st.music) startMusic(); else stopMusic();
+    play("tick");
+  }
+  function unlock() {
+    if (unlocked && ctx && ctx.state === "running") return;
+    if (!ensure()) return;
+    const done = () => { if (ctx.state !== "running") return; unlocked = true; try { const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); } catch (e) { } removeGestures(); if (st.music) startMusic(); };
+    try { const p = ctx.resume(); if (p && p.then) p.then(done, () => { }); else done(); } catch (e) { }
+  }
+  const GEST = ["pointerup", "touchend", "click", "keydown"];
+  const removeGestures = () => GEST.forEach(t => document.removeEventListener(t, unlock, true));
+
+  function buildButtons() {
+    const host = document.querySelector("header > div:last-child"); if (!host || document.getElementById("snd-btn")) return;
+    const mk = (id, onclick) => { const b = document.createElement("button"); b.id = id; b.type = "button"; b.className = "snd-b"; b.addEventListener("click", onclick); return b; };
+    const a = mk("snd-btn", toggle), m = mk("mus-btn", toggleMusic); m.textContent = "🎵"; a.setAttribute("aria-label", "Ses aç/kapat"); m.setAttribute("aria-label", "Ambiyans müziği aç/kapat");
+    host.insertBefore(m, host.firstChild); host.insertBefore(a, host.firstChild); paint();
+  }
+
+  function init() {
+    buildButtons(); GEST.forEach(t => document.addEventListener(t, unlock, true));
+    document.addEventListener("pointerdown", e => {
+      const b = e.target.closest && e.target.closest("button"); if (!b || b.disabled || b.classList.contains("snd-b")) return;
+      play(b.classList.contains("dcard") ? "select" : "tick");
+    }, true);
+    document.addEventListener("visibilitychange", () => { if (!ctx) return; try { if (document.hidden) ctx.suspend(); else if (st.on) ctx.resume(); } catch (e) { } });
+    if (typeof Juice !== "undefined" && Juice.listeners) Juice.listeners.push((type, d) => {
+      if (type === "delta") {
+        clearTimeout(pending);
+        pending = setTimeout(() => {
+          const net = (d.dh || 0) + (d.dm || 0);
+          if (d.dw > 0) play("coin"); else if (d.dw < 0) play("loss");
+          else if (net > 3) play("good"); else if (net < -3) play("bad");
+          if (d.dw > 0 && net > 8) setTimeout(() => play("good"), 220);
+        }, 30);
+      } else if (type === "confetti") {
+        clearTimeout(pending); play(d.kind === "love" ? "love" : d.kind === "birth" ? "birth" : "gold");
+      } else if (type === "danger") { if (!ending) play("danger"); }
+    });
+    if (typeof beginLife === "function") { const _b = beginLife; beginLife = function () { ending = false; play("start"); return _b.apply(this, arguments); }; }
+    if (typeof triggerGameOver === "function") { const _g = triggerGameOver; triggerGameOver = function () { ending = true; clearTimeout(pending); setTimeout(() => play("gameover"), 350); return _g.apply(this, arguments); }; }
+  }
+  const api = { init, play, toggle, toggleMusic, state: st, _peak() { if (!analyser) return -1; const a = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(a); let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m; }, _ctx: () => ctx, _music: () => !!sess };
+  return api;
+})();
+if (document.readyState !== "loading") Sfx.init(); else document.addEventListener("DOMContentLoaded", Sfx.init);
+
     </script>
 </body>
 </html>

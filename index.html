@@ -629,7 +629,8 @@ E("newcity", 19, 19, "🚌 Yeni Şehir",
   () => [
     C("👋 Mahalledeki insanlarla tanış.", 0, 8, 0, "Komşular sana ilk çorbanı getirdi.", { t: { sosyal: 1 } }),
     C("📚 Kendi köşene çekil, işine odaklan.", 0, -4, 0.1, "Verimliydin ama yalnızdın.", { t: { bilgi: 1 } }),
-    C("📞 Eve dönmeyi düşün.", 0, -6, 0, "Telefonda ağladın ama bir hafta sonra tutundun.", { t: { aile: 1 } })]);
+    C("📞 Eve dönmeyi düşün.", 0, -6, 0, "Telefonda ağladın ama bir hafta sonra tutundun.", { t: { aile: 1 } })],
+  { cond: () => ["Üniversite Öğrencisi", "Göçmen İşçi", "Gönüllü Gezgin", "Sokak Sanatçısı"].includes(gameState.job) });
 
 E("mentor", 20, 20, "🧭 Mentor",
   ["Çevrende seni hep gözleyen deneyimli biri var.", "Sana zor ama büyük bir fırsat sunan bir proje teklif ediyor.", "Hayır dersen kapı kapanabilir."],
@@ -764,7 +765,7 @@ E("kid_teen", 30, 70, "😤 Asi Ergen",
   { cond: () => kids().some(k => k.age === 15), ctx: () => ({ k: kids().find(k => k.age === 15) }), pri: true, rep: true, cd: 1 });
 
 E("kid_leaves", 35, 75, "📦 Evden Ayrılan Çocuk",
-  x => [`${x.k.name} üniversite için şehirden ayrılıyor.`, "Valizler kapının önünde dizili, ev ansızın büyüdü.", "Bir döneme veda ediyorsun."],
+  x => [`${x.k.name} okul ve kendi hayatı için şehirden ayrılıyor.`, "Valizler kapının önünde dizili, ev ansızın büyüdü.", "Bir döneme veda ediyorsun."],
   () => [
     C("🥲 Gururla uğurla.", 0, 5, 0, "Telefon görüşmeleri artık haftalık bayram.", { t: { aile: 1 } }),
     C("💰 Para desteği ver.", 0, 8, -0.3, "Çocuğun yükü hafifledi.", { t: { aile: 1, sefkat: 1 } }),
@@ -870,7 +871,7 @@ E("parent_death", 35, 70, "🕊️ Ebeveyn Kaybı",
   { cond: () => parentsAlive().some(p => p.age >= 70) && Math.random() < 0.35, ctx: () => ({ p: rnd(parentsAlive().filter(p => p.age >= 70)) }), after: x => { x.p.alive = false; }, pri: true, rep: true, cd: 1 });
 
 E("retire", 65, 65, "🎉 Emeklilik",
-  ["Yıllarca çalıştın; bugün son mesai günün.", "Masandaki eşyalar kutuda; alkışlar sönüyor.", "Sabah alarmı artık çalmayacak."],
+  () => (gameState.job === "İşsiz" || gameState.annualSalary === 0) ? ["Çalışma hayatın sessizce sona erdi; emeklilik yaşın geldi.", "Devletten küçük bir emeklilik maaşı bağlandı.", "Bu yeni dönemi nasıl karşılayacaksın?"] : ["Yıllarca çalıştın; bugün son mesai günün.", "Masandaki eşyalar kutuda; alkışlar sönüyor.", "Sabah alarmı artık çalmayacak."],
   () => [
     C("🏖️ Tamamen emekli ol.", 3, 8, 0, "Bahçeyle, kahveyle, kitapla geçen yeni bir dönem.", { job: "Emekli", salx: 0.4, salFloor: 0.4 }),
     C("💼 Danışman olarak çalışmaya devam et.", -2, 2, 0.1, "Deneyimin hâlâ aranıyor.", { job: "Danışman", salx: 0.6, salFloor: 0.7, t: { hirs: 1 } }),
@@ -919,7 +920,7 @@ E("will", 68, 95, "📝 Vasiyet",
   ["Vasiyetini yazmak istiyorsun.", "Notere gidecek gücün var.", "Birikimlerini nasıl paylaştıracaksın?"],
   () => [
     C("⚖️ Eşit böl.", 0, 4, 0, "Aile içinde kavga çıkmayacak.", { t: { aile: 1 } }),
-    C("🤲 Büyük kısmını bağışla.", 0, 10, 0, "Adının bir vakıfta yaşayacak.", { t: { sefkat: 2 }, fx: () => { gameState.wealth = Math.max(0, gameState.wealth) * 0.5; return ""; } }),
+    C("🤲 Büyük kısmını bağışla.", 0, 10, 0, "Adının bir vakıfta yaşayacak.", { t: { sefkat: 2 } }),
     C("🙈 Hiçbir şey yazma.", 0, -3, 0, "Karar yine ailene kaldı.", { t: { aile: -1 } })],
   { cond: () => kids().length > 0 || siblings().length > 0 });
 
@@ -962,8 +963,8 @@ E("memory", 75, 98, "🧠 Unutkanlık",
 E("spouse_ill", 68, 92, "💔 Eşinin Hastalığı",
   ["Eşin ağır hasta; hastane koridorları artık evin gibi.", "Her gece elini tutarak uyuyorsun.", "Nasıl yanında olacaksın?"],
   () => [
-    C("🤝 Hiç ayrılma.", -10, -4, 0, "Eşin senin sayende güçlü kaldı.", { t: { aile: 2 }, gamble: { p: 0.4, m: -22, res: "Eşin gözlerini bir gece yarısı yumdu.", fx: () => { const s = spouse(); if (s) s.alive = false; return ""; } } }),
-    C("👩‍⚕️ Bakıcı tut.", 0, 0, -0.3, "Maddi yük ağır ama bakım profesyonel.", {})],
+    C("🤝 Hiç ayrılma.", -10, -4, 0, "Eşin senin sayende güçlü kaldı.", { t: { aile: 2 } }),
+    C("👩‍⚕️ Bakıcı tut.", 0, 0, -0.3, "Maddi yük ağır ama bakım profesyonel.", { gamble: { p: 0.3, m: -22, res: "Bakıcının ihmalini fark ettiğinde iş işten geçmişti; eşin gözlerini yumdu.", fx: () => { const s = spouse(); if (s) s.alive = false; return ""; } } })],
   { cond: () => !!spouse(), pri: true });
 
 E("advice", 66, 99, "🧓 Hayat Tavsiyesi",
@@ -1740,11 +1741,6 @@ function updateCollectionBadge() {
 }
 document.addEventListener("DOMContentLoaded", updateCollectionBadge);
 
-function spinAndStart() {
-  const globe = document.getElementById("interactive-globe");
-  if (globe) { globe.classList.add("globe-spin"); setTimeout(() => startNewLife(), D(800)); } else startNewLife();
-}
-
 function _startNewLife(opts) {
   opts = (opts && typeof opts.country === "string") ? opts : {};
   renderToken++; locked = false; document.body.classList.remove("is-dead");
@@ -1999,7 +1995,8 @@ function renderYear() {
   renderNews();
 
   const wp = g.world.pending;
-  const ev = (wp && !wp.prepared) ? buildWorldEvent(wp) : (pickEvent() || FALLBACK);
+  const mustEvs = EVENTS.filter(e => e.must && eligible(e));
+  const ev = mustEvs.length ? rnd(mustEvs) : (wp && !wp.prepared) ? buildWorldEvent(wp) : (pickEvent() || FALLBACK);
   g.last[ev.id] = g.age;
   const x = ev.ctx ? ev.ctx() : {};
   const story = [...(typeof ev.story === "function" ? ev.story(x) : ev.story)];
@@ -2230,6 +2227,7 @@ function tick() {
   g.age++; g.year++;
   g.family.forEach(m => { m.age++; if ((m.rel === "Baba" || m.rel === "Anne") && alive(m) && m.age >= 100) m.alive = false; });
   if (["Bebek", "Çocuk", "Öğrenci"].includes(g.job)) g.job = g.age < 3 ? "Bebek" : g.age < 6 ? "Çocuk" : "Öğrenci";
+  if (g.age >= 23 && (g.job === "Öğrenci" || g.job === "Üniversite Öğrencisi")) { g.job = "İşsiz"; g.report.push("🎓 Okul yılları geride kaldı; artık iş arayışına başlaman gerekiyor."); }
 
   if (g.age >= 18) {
     g.wealth += g.annualSalary * 0.2 - B() * 0.08;
@@ -3109,7 +3107,7 @@ E("ab_citizen", 24, 90, "🪪 Vatandaşlık Sınavı", x => [
   AB({ rep: true, cd: 5, w: 4, cond: () => !!(gameState.abroad && !gameState.abroad.citizen && gameState.age - gameState.abroad.since >= 5) }));
 
 E("ab_parent_far", 28, 95, "📞 Gece Telefonu", x => [
-  `Gece yarısı telefon çaldı: ${x.par ? x.par.rel.toLowerCase() : "annen"}n ${x.home.name}'de hastaneye kaldırıldı.`,
+  `Gece yarısı telefon çaldı: ${x.par ? (x.par.rel === "Baba" ? "baban" : "annen") : "annen"} ${x.home.name}'de hastaneye kaldırıldı.`,
   `Uçak bileti pahalı, izin almak zor; ama bu telefonu hiç unutmayacaksın.`,
   `Ne yapacaksın?`], x => [
   C("🛫 İlk uçakla git.", -2, 4, -.14, `Hastane koridorunda saatlerce oturdun; sonunda tehlike atlatıldı.`, { t: { aile: 1 } }),

@@ -1725,14 +1725,79 @@ const KID_PREPS = [
 ];
 // ===== MOTOR (1): başlangıç, kimlik, arayüz, olay seçimi, haberler =====
 const D = ms => (window.__fast ? 1 : ms * (window.__turbo || 1));
+// Yaşa uygun "sakin yıl" yedek olayı: bebeğe iş/yürüyüş, yaşlıya oyuncak sunmasın
 const FALLBACK = {
-  id: "quiet", title: "🌤️ Sakin Bir Yıl",
-  story: ["Bu yıl büyük bir fırtına yok; hayat yavaş ve sakin akıyor.", "Pencerenin önünde oturup geçmiş yılları düşünüyorsun.", "Bu sessizliği nasıl değerlendireceksin?"],
-  choices: () => [
-    C("📚 Yeni bir şey öğren.", 0, 5, 0, "Merakın seni yeni bir kapıya götürdü.", { t: { bilgi: 1 } }),
-    C("🤝 Sevdiklerinle vakit geçir.", 0, 7, 0, "Sıradan bir gün, güzel bir anıya dönüştü.", { t: { aile: 1 } }),
-    C("🌿 Doğada uzun bir yürüyüş yap.", 4, 4, 0, "Zihnin berraklaştı.", {})]
+  // Yetişkin sahnesi (quiet.webp) çocuğa gösterilmesin: küçüklerde yaş kategorisi görseline düşsün
+  get id() { const a = gameState ? gameState.age : 30; return a < 3 ? "quiet_baby" : a < 13 ? "quiet_kid" : a < 20 ? "quiet_teen" : "quiet"; },
+  title: "🌤️ Sakin Bir Yıl",
+  story: () => { const a = gameState.age;
+    if (a < 3) return ["Bu yıl evde sakin geçti; günler uyku, mama ve kucaklarla akıyor.", "Etrafındaki sesler, kokular ve yüzler artık tanıdık gelmeye başladı.", "Bugün neyin peşine düşeceksin?"];
+    if (a < 13) return ["Sıradan bir yıl: ev, okul ve oyun arasında günler akıp gidiyor.", "Büyük bir olay yok ama her gün küçük bir şey öğreniyorsun.", "Boş zamanında ne yapacaksın?"];
+    if (a < 20) return ["Büyük bir gelişme olmayan, sakin bir yıl.", "Odanda düşünmeye vakit buluyorsun: kimsin, ne olmak istiyorsun?", "Bu sessizliği nasıl değerlendireceksin?"];
+    return ["Bu yıl büyük bir fırtına yok; hayat yavaş ve sakin akıyor.", "Pencerenin önünde oturup geçmiş yılları düşünüyorsun.", "Bu sessizliği nasıl değerlendireceksin?"]; },
+  choices: () => { const a = gameState.age;
+    if (a < 3) return [
+      C("🧸 Oyuncaklarını keşfet.", 0, 5, 0, "Her şeyi elinle, ağzınla denedin; dünya biraz daha tanıdık oldu.", { t: { bilgi: 1 } }),
+      C("🤱 Ailenin kucağında kal.", 0, 7, 0, "Sıcacık bir yıl geçirdin.", { t: { aile: 1 } }),
+      C("🪟 Pencereden dışarıyı izle.", 0, 4, 0, "Kuşlar, arabalar, bulutlar: izlenecek ne çok şey var.", {})];
+    if (a < 13) return [
+      C("🎨 Bir şeyler çiz, bir şeyler yap.", 0, 5, 0, "Hayal gücün yeni bir kapı açtı.", { t: { bilgi: 1 } }),
+      C("⚽ Arkadaşlarınla oyun oyna.", 2, 6, 0, "Dizlerin yara oldu ama kahkahan bol oldu.", { t: { aile: 1 } }),
+      C("📖 Bir kitaba dal.", 0, 4, 0, "Başka dünyalara gidip geldin.", { t: { bilgi: 1 } })];
+    if (a < 20) return [
+      C("📚 Merak ettiğin bir konuyu araştır.", 0, 5, 0, "Merakın seni yeni bir kapıya götürdü.", { t: { bilgi: 1 } }),
+      C("🤝 Arkadaşlarınla vakit geçir.", 0, 7, 0, "Sıradan bir gün, güzel bir anıya dönüştü.", { t: { aile: 1 } }),
+      C("🎧 Müzik dinleyip kafanı dağıt.", 1, 4, 0, "Birkaç şarkı, düşüncelerini biraz hafifletti.", {})];
+    return [
+      C("📚 Yeni bir şey öğren.", 0, 5, 0, "Merakın seni yeni bir kapıya götürdü.", { t: { bilgi: 1 } }),
+      C("🤝 Sevdiklerinle vakit geçir.", 0, 7, 0, "Sıradan bir gün, güzel bir anıya dönüştü.", { t: { aile: 1 } }),
+      C("🌿 Doğada uzun bir yürüyüş yap.", gameState.age > 80 ? 1 : 4, 4, 0, "Zihnin berraklaştı.", {})]; }
 };
+// Çocukluk/ergenlik dolgu olayları: sınıf ve çizgiden bağımsız, yaşa uygun çeşitlilik
+FL("fl_baby", 0, 2, "🍼 Bebeklik Günlüğü", [
+  { story: ["Bir sabah ilk kez kendi kendine oturmayı başardın.", "Herkes etrafında alkışlıyor, sen ne olduğunu anlamadan gülüyorsun.", "Bu alkışa nasıl karşılık vereceksin?"], choices: [
+    C("😄 Kahkaha at.", 0, 6, 0, "Evde herkes gülümsedi.", { t: { aile: 1 } }),
+    C("😳 Utan, yüzünü sakla.", 0, 3, 0, "Utangaç bir bebek oldun, bu da sevimliydi.", {})] },
+  { story: ["Yeni bir tat denedin: püre.", "Yüzün buruştu, kaşık havada kaldı.", "Devam mı edeceksin?"], choices: [
+    C("🥄 Bir tane daha ye.", 1, 3, 0, "Karnın doydu, yüzün sıvandı.", {}),
+    C("🙅 Tükür, başını çevir.", 0, 2, 0, "Annen/baban pes etmedi; yarın yine denenecek.", {})] },
+  { story: ["Gece uykun kaçtı; ev sessiz, sen uyanıksın.", "Odanın tavanında ışıklar dolaşıyor.", "Ne yapacaksın?"], choices: [
+    C("😭 Ağla, birini çağır.", 0, 3, 0, "Biri geldi, seni kucakladı; uyku döndü.", { t: { aile: 1 } }),
+    C("🌙 Işıkları izlemeye devam et.", 0, 4, 0, "Kendi kendine uykuya daldın.", {})] }
+], { cd: 1 });
+FL("fl_tod", 3, 5, "🧸 Küçük Dünya", [
+  { story: ["Bahçede bir kedi buldun; seni gördüğünde kaçmadı.", "Elini uzatmak istiyorsun ama biraz da korkuyorsun.", "Ne yapacaksın?"], choices: [
+    C("🐱 Yavaşça elini uzat.", 0, 6, 0, "Kedi parmağını kokladı; yeni bir dostun oldu.", { t: { sefkat: 1 } }),
+    C("🏃 Koşup annene/babana haber ver.", 0, 3, 0, "Birlikte baktınız, kedi hâlâ oradaydı.", {})] },
+  { story: ["Yağmur yağıyor; dışarıda kocaman bir su birikintisi var.", "Ayağında botların, aklında tek bir fikir.", "Ne yapacaksın?"], choices: [
+    C("💦 İçine atla!", -1, 7, 0, "Sırılsıklam oldun, kahkahan sokağı doldurdu.", { t: { cesur: 1 } }),
+    C("👀 Kenardan izle.", 0, 3, 0, "Kuru kaldın ama içinde bir merak kaldı.", {})] },
+  { story: ["Bugün boya kalemlerin elinde; boş bir duvar ve boş bir kâğıt var.", "Duvar daha cazip görünüyor.", "Hangisi olacak?"], choices: [
+    C("🖍️ Kâğıda çiz.", 0, 5, 0, "Resmin buzdolabına asıldı.", { t: { bilgi: 1 } }),
+    C("🧱 Duvara çiz.", 0, 6, -0.01, "Harika bir eserdi ama tartışma çıktı.", { t: { cesur: 1 } })] }
+], { cd: 1 });
+FL("fl_kid", 6, 12, "🎒 Çocukluk Günleri", [
+  { story: ["Sınıfta yeni bir çocuk var; kimseyle konuşmuyor.", "Teneffüste tek başına duvara yaslanmış.", "Ne yapacaksın?"], choices: [
+    C("🤝 Yanına git, oyuna çağır.", 0, 7, 0, "Yeni bir arkadaşın oldu.", { t: { sefkat: 1 } }),
+    C("🙈 Bakıp geç.", 0, -2, 0, "İçinde küçük bir sızı kaldı.", {})] },
+  { story: ["Mahallede bisiklet yarışı düzenleniyor.", "Bisikletin eski ama sağlam; rakipler daha hızlı görünüyor.", "Katılacak mısın?"], choices: [
+    C("🚲 Katıl, elinden geleni yap.", -2, 7, 0, "Birinci olmadın ama yarışı bitirdin.", { t: { cesur: 1 } }),
+    C("🥤 Seyirci ol, tezahürat yap.", 0, 4, 0, "Eğlendin, kimse seni yarıştan sormadı.", {})] },
+  { story: ["Harçlığını biriktirdin; dükkânda hem istediğin oyuncak hem de bir hediye var.", "Doğum günü yaklaşıyor.", "Parayı nereye harcayacaksın?"], choices: [
+    C("🎁 Sevdiğin birine hediye al.", 0, 6, 0, "Onun yüzündeki gülümseme her şeye değdi.", { t: { sefkat: 1 } }),
+    C("🧩 Kendine oyuncak al.", 0, 5, 0, "Günlerce başından kalkmadın.", {})] }
+], { cd: 2 });
+FL("fl_teen", 12, 17, "🎧 Ergenlik Notları", [
+  { story: ["Odanda tek başınasın; telefon elinde, aklın karışık.", "Birkaç arkadaşın gece buluşmaya çağırıyor.", "Ne yapacaksın?"], choices: [
+    C("🌆 Git, ama zamanında dön.", 0, 6, 0, "Güzel bir akşam geçirdin; eve söz verdiğin saatte döndün.", {}),
+    C("🏠 Evde kal, kendine vakit ayır.", 0, 3, 0, "Sessiz ama iyi geldi.", { t: { bilgi: 1 } })] },
+  { story: ["Okulda bir proje için grup kurulacak.", "Yakın arkadaşların başka gruba yazıldı; yanında yalnızca tanımadığın biri var.", "Ne yapacaksın?"], choices: [
+    C("🧠 Onunla çalış, sürpriz yapabilir.", 0, 5, 0, "Beklenmedik bir uyum yakaladınız.", { t: { bilgi: 1 } }),
+    C("🔁 Gruba geri dönmek için ısrar et.", 0, 1, 0, "Aranız bozulmadı ama fırsat da kaçtı.", {})] },
+  { story: ["Aynada kendine bakıyorsun; saçın, yüzün, her şey başka görünüyor.", "Arkadaşların bir şey söylemedi ama sen farkındasın.", "Bu hissi nasıl taşıyacaksın?"], choices: [
+    C("💬 Güvendiğin biriyle konuş.", 0, 6, 0, "Anlatınca yük hafifledi.", { t: { sefkat: 1 } }),
+    C("🏃 Spora yönel.", 3, 4, 0, "Bedenin ve kafan biraz toparlandı.", {})] }
+], { cd: 2 });
 // Sınıfa/bölgeye özel olmayan çocukluk olaylarının ağırlığı düşük: yerel olaylar öne çıksın
 EVENTS.forEach(e => { if (e.max <= 21 && !(e.cls && e.cls.length) && !e.reg && !e.must && !e.pri && !e.id.startsWith("t_")) e.generic = true; });
 

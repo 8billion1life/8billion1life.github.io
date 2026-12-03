@@ -412,6 +412,9 @@ const countries = [
   { name: "Güney Kore", flag: "🇰🇷", weight: 0.64, life: 84, currency: "₩", baseIncome: 38000000, colors: ["#FFFFFF", "#CD2E3A"], maleNames: ["Minjun", "Seojun", "Jiho"], femaleNames: ["Seoyeon", "Jiwoo", "Haeun"], surnames: ["Kim", "Lee", "Park"] }
 ];
 countries.sort((a, b) => b.weight - a.weight);
+// Ağırlıklar yalnızca listelenen ülkeler arasındaki doğum dağılımını belirler.
+const COUNTRY_WEIGHT_TOTAL = countries.reduce((sum, country) => sum + country.weight, 0);
+const countryProbability = country => country.weight / COUNTRY_WEIGHT_TOTAL;
 
 let gameState = { active: false };
 let current = null;
@@ -1301,6 +1304,7 @@ function pickClass(c) {
   const q = (r - c.pov) / (1 - c.pov);
   return q < .35 ? "low" : q < .85 ? "mid" : q < .98 ? "rich" : "famous";
 }
+// Ülke gelişmişliği ve sosyal sınıftan türetilen göreli refah puanı; gerçek nüfus yüzdeliği değildir.
 const worldPct = (c, cls) => Math.max(1, Math.min(99, Math.round(100 * (0.5 * c.dev + 0.5 * CLS[cls].cp))));
 
 // Bölge sahneleri: aynı olay şablonu farklı kıtalarda farklı yaşanır
@@ -1734,7 +1738,10 @@ EVENTS.forEach(e => { if (e.max <= 21 && !(e.cls && e.cls.length) && !e.reg && !
 
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
-const collection = () => lsGet("b1h_col", []);
+const collection = () => {
+  const value = lsGet("b1h_col", []);
+  return Array.isArray(value) ? [...new Set(value.filter(name => typeof name === "string" && countries.some(c => c.name === name)))] : [];
+};
 function updateCollectionBadge() {
   const el = document.getElementById("collection-badge");
   if (el) el.innerText = `🌍 Koleksiyon ${collection().length}/${countries.length}`;
@@ -1746,8 +1753,7 @@ function _startNewLife(opts) {
   renderToken++; locked = false; document.body.classList.remove("is-dead");
   let sel = opts.country ? countries.find(c => c.name === opts.country) : null;
   if (!sel) {
-    const totalW = countries.reduce((s, c) => s + c.weight, 0);
-    const r = Math.random() * totalW;
+    const r = Math.random() * COUNTRY_WEIGHT_TOTAL;
     let sum = 0; sel = countries[countries.length - 1];
     for (const c of countries) { sum += c.weight; if (r <= sum) { sel = c; break; } }
   }
@@ -1792,7 +1798,7 @@ function renderBirthCard() {
   const g = gameState, c = g.country, cl = CLS[g.cls], cur = c.currency;
   document.getElementById("choices-container").innerHTML = "";
   document.getElementById("story-status-badge").innerText = "Doğum Öncesi";
-  const odds = Math.max(1, Math.round(1 / (c.weight / 100 * classProb(c, g.cls))));
+  const odds = Math.max(1, Math.round(1 / (countryProbability(c) * classProb(c, g.cls))));
   const pct = worldPct(c, g.cls);
   const neg = g.wealth < 0;
   const id = String(Math.floor(Math.random() * 9e6) + 1e6) + "-" + g.cls.toUpperCase().slice(0, 2);
@@ -1812,9 +1818,9 @@ function renderBirthCard() {
           <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800"><div class="text-slate-500">Baba</div><div class="font-semibold text-slate-200">${g.parents.dad}</div></div>
           <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800"><div class="text-slate-500">Anne</div><div class="font-semibold text-slate-200">${g.parents.mom}</div></div>
           <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800"><div class="text-slate-500">${neg ? "Ailenin borcu" : "Aile birikimi"}</div><div class="font-bold ${neg ? "text-red-400" : "text-amber-400"}">${fmt(g.wealth)} ${cur}</div></div>
-          <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800"><div class="text-slate-500">Beklenen ömür (ülke)</div><div class="font-bold text-cyan-400">${c.life} yıl</div></div>
+          <div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800"><div class="text-slate-500">Ülke yaşam beklentisi (referans)</div><div class="font-bold text-cyan-400">${c.life} yıl</div></div>
         </div>
-        <div class="text-xs text-slate-400 leading-relaxed">🌍 Dünya nüfusunun yaklaşık <b class="text-amber-300">%${pct}</b>'inden daha varlıklı bir hanede doğdun. Bu kimlikte doğma ihtimali: her <b class="text-amber-300">${odds.toLocaleString("tr-TR")}</b> doğumdan biri.</div>
+        <div class="text-xs text-slate-400 leading-relaxed">🌍 Göreli refah puanın <b class="text-amber-300">%${pct}</b>. Bu puan ülke gelişmişliği ve aile sınıfı göstergelerinden türetilir; dünya nüfusu yüzdeliği değildir. Listelenen ülkeler içinde bu kimlikte doğma ihtimali: her <b class="text-amber-300">${odds.toLocaleString("tr-TR")}</b> doğumdan biri.</div>
         <div class="mt-3 h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-2 bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400" style="width:${pct}%"></div></div>
         <div class="flex justify-between text-[10px] text-slate-500 mt-1"><span>En yoksul</span><span>En varlıklı</span></div>
       </div>
@@ -2086,7 +2092,14 @@ function makeChoice(i) {
       if (gm.fx) { const r = gm.fx(); if (r) res += r; }
     }
   }
-  if (ch.mig && !failed) { res += migrate(ch.mig); before.w = g.wealth; before.s = g.annualSalary; }
+  if (ch.mig && !failed) {
+    const previousCountry = g.country;
+    res += migrate(ch.mig);
+    // Önceki değerleri hedef ülkenin oyun içi satın alma gücü ölçeğine çevir; göç masrafı/maaş değişimi özette görünür.
+    const purchasingPowerRatio = g.country.baseIncome / previousCountry.baseIncome;
+    before.w *= purchasingPowerRatio;
+    before.s *= purchasingPowerRatio;
+  }
   if (current.ev.after) current.ev.after(current.x);
   g.log.push({ age: g.age, title: current.ev.title, text: ch.text, res: String(res).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), place: g.country.flag + " " + g.city });
   updateUI();
@@ -2184,7 +2197,8 @@ function accidentDeath(age) {
 function misfortune() {
   const g = gameState;
   if (g.age < 1) return null;
-  const p = 0.15 + Math.max(0, 85 - g.country.life) * 0.003 + (g.recession > 0 ? 0.06 : 0) + CLS[g.cls].mis;
+  const rawChance = 0.15 + Math.max(0, 85 - g.country.life) * 0.003 + (g.recession > 0 ? 0.06 : 0) + CLS[g.cls].mis;
+  const p = clamp(rawChance, 0.08, 0.30); // Birleşik etkiler yıllık talihsizlik oranını aşırı yükseltemesin.
   if (Math.random() >= p) return null;
   const adult = g.age >= 18;
   let types = ["illness", "accident"];
@@ -2213,7 +2227,7 @@ function misfortune() {
   return null;
 }
 
-// ----- Ölüm oranı: her yaşta rastlantısal kaza + yaşa bağlı risk + kişiye özgü canlılık (genetik) -----
+// ----- Ölüm oranı: yaşa bağlı temel risk eğrisi. Ülke ömür değeri ve kişisel etkenler tick() içinde göreli çarpan uygular. -----
 function mortality(a) {
   if (a < 1) return 0.008;
   if (a < 5) return 0.003;
@@ -2221,6 +2235,26 @@ function mortality(a) {
   if (a < 60) return 0.002 * Math.pow(1.1, a - 40);
   return 0.010 * Math.pow(1.085, a - 59);
 }
+// Temel yaşa bağlı ölüm eğrisini her ülkenin açıklanan yaşam beklentisine göre kalibre et.
+// Sınıf, sağlık, genetik ve olay kaynaklı riskler bu referans değeri oyun içinde değiştirebilir.
+function expectedLifeForFactor(factor) {
+  let survival = 1, expected = 0;
+  for (let age = 1; age <= 110; age++) {
+    expected += survival;
+    survival *= 1 - clamp(mortality(age) * factor, 0, 1);
+  }
+  return expected;
+}
+function calibrateLifeFactor(targetLife) {
+  let low = 0.01, high = 30;
+  for (let i = 0; i < 60; i++) {
+    const mid = (low + high) / 2;
+    if (expectedLifeForFactor(mid) > targetLife) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
+}
+const LIFE_FACTORS = new Map(countries.map(country => [country.name, calibrateLifeFactor(country.life)]));
 function tick() {
   const g = gameState, c = g.country, cl = CLS[g.cls];
   g.report = []; g.recap = null;
@@ -2256,7 +2290,8 @@ function tick() {
   g.hist.push({ a: g.age, h: g.health, m: g.happiness, w: g.wealth });
 
   if (g.health <= 0) return g.age < 40 ? "Sağlığın tamamen tükendi; genç yaşta hayata veda ettin." : "Sağlığın tamamen tükendi ve hayata veda ettin.";
-  const factor = Math.pow(85 / c.life, 2) * cl.mort * (1 + (100 - g.health) / 140) / g.vit;
+  const factor = (LIFE_FACTORS.get(c.name) || 1) * cl.mort * (1 + (100 - g.health) / 140) / g.vit;
+  // 110 yaş oyun tasarımına ait kesin üst sınırdır; ülke yaşam beklentisi referans değerdir, bireysel garanti değildir.
   if (Math.random() < mortality(g.age) * factor || g.age >= 110) {
     if (g.age < 18) return "Küçük yaşta ağır bir hastalığa yenik düştün.";
     if (g.age < 50) return "Beklenmedik bir hastalık hayatına son verdi.";
@@ -2283,8 +2318,13 @@ const ACH = [
   { id: "expat", t: "✈️ Gurbetçi", d: "Başka bir ülkeye yerleştin", f: g => !!g.everAbroad },
   { id: "all", t: "🏆 Dünya Vatandaşı", d: "Tüm ülkelerde doğdun", f: () => collection().length >= countries.length }
 ];
+function savedAchievements() {
+  const value = lsGet("b1h_ach", []);
+  const validIds = new Set(ACH.map(a => a.id));
+  return Array.isArray(value) ? [...new Set(value.filter(id => typeof id === "string" && validIds.has(id)))] : [];
+}
 function checkAchievements() {
-  const had = lsGet("b1h_ach", []), now = [], fresh = [];
+  const had = savedAchievements(), now = [], fresh = [];
   ACH.forEach(a => { if (a.f(gameState)) { now.push(a); if (!had.includes(a.id)) fresh.push(a.id); } });
   if (fresh.length) lsSet("b1h_ach", had.concat(fresh));
   return { now, fresh };
@@ -2349,7 +2389,7 @@ function triggerGameOver(reason) {
         ${stat("Çocuk / Torun", kd + " / " + grandkids().length)}${stat("Atlatılan felaket", g.hits)}
       </div>
       <div class="max-w-2xl mx-auto bg-slate-900/50 rounded-2xl border border-slate-800 p-4"><div class="text-xs font-semibold text-slate-300 mb-2 text-left">📈 Hayatının grafiği</div>${lifeChart()}</div>
-      <div class="max-w-2xl mx-auto"><div class="text-xs font-semibold text-slate-300 mb-2">🏆 Başarımlar</div>${ach_html}<div class="text-[11px] text-slate-500 mt-2">🌍 Koleksiyon: ${collection().length}/${countries.length} ülkede doğdun · Toplam ${lsGet("b1h_ach", []).length}/${ACH.length} başarım</div></div>
+      <div class="max-w-2xl mx-auto"><div class="text-xs font-semibold text-slate-300 mb-2">🏆 Başarımlar</div>${ach_html}<div class="text-[11px] text-slate-500 mt-2">🌍 Koleksiyon: ${collection().length}/${countries.length} ülkede doğdun · Toplam ${savedAchievements().length}/${ACH.length} başarım</div></div>
       <details class="text-left max-w-xl mx-auto bg-slate-900/50 rounded-2xl border border-slate-800 p-4">
         <summary class="cursor-pointer text-sm font-semibold text-slate-300">📜 Yaşam Çizelgesi (kararların)</summary>
         <ul class="mt-3 max-h-72 overflow-y-auto pr-2">${log}</ul>
@@ -2371,7 +2411,9 @@ async function sendFeedback() {
   const btn = document.getElementById("feedback-send"), stat = document.getElementById("feedback-status");
   const g = (typeof gameState !== "undefined" && gameState && gameState.country) ? gameState : null;
   const ctx = g ? `${g.country.name}, ${g.age} yaş, ${CLS[g.cls].label}` : "oyun başlamadı";
-  const list = lsGet("feedbacks", []); list.push({ text, contact, date: new Date().toISOString() }); lsSet("feedbacks", list);
+  // Başarılı gönderimde mesajı cihazda saklama; yalnızca başarısızsa yeniden deneme için kuyruğa al.
+  const list = lsGet("feedbacks", []);
+  const pendingFeedbacks = Array.isArray(list) ? list : [];
   btn.disabled = true; btn.innerText = "Gönderiliyor..."; stat.innerText = "";
   const payload = { _subject: "8 Milyar 1 Hayat — Yeni mesaj", _captcha: "false", _template: "table", Mesaj: text, "Oyun durumu": ctx, Tarih: new Date().toLocaleString("tr-TR") };
   if (/^\S+@\S+\.\S+$/.test(contact)) { payload.email = contact; payload._replyto = contact; } else if (contact) payload["İletişim"] = contact;
@@ -2383,6 +2425,8 @@ async function sendFeedback() {
     document.getElementById("feedback-text").value = ""; document.getElementById("feedback-contact").value = "";
     showNotification("Mesajın iletildi", "Teşekkürler! Mesajın geliştiriciye e-posta olarak gönderildi.", "✅");
   } catch (e) {
+    pendingFeedbacks.push({ text, contact, date: new Date().toISOString() });
+    lsSet("feedbacks", pendingFeedbacks);
     const url = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent("8 Milyar 1 Hayat — Mesaj")}&body=${encodeURIComponent(text + "\n\n(" + ctx + ")")}`;
     stat.innerHTML = `Otomatik gönderilemedi (internet bağlantısı?). <a class="underline text-amber-400" href="${url}">E-posta uygulamasıyla gönder</a>`;
   } finally { btn.disabled = false; btn.innerText = "Gönder"; }
@@ -2842,6 +2886,7 @@ async function cinematicNewLife(opts) {
   try {
     renderToken++;
     if (HERO_GLOBE) HERO_GLOBE.stop();
+    ov.setAttribute("aria-hidden", "false");
     ov.classList.add("show"); cap.innerHTML = "Dünya dönüyor…<br><span>Bu sefer nerede doğacaksın?</span>";
     const gl = makeGlobe(cv, { size: Math.min(380, Math.floor(Math.min(innerWidth, innerHeight) * 0.62)), max: 460, speed: 0, alwaysOn: true });
     gl.start();
@@ -2856,7 +2901,7 @@ async function cinematicNewLife(opts) {
     await new Promise(r => setTimeout(r, window.__fast ? 5 : 1300));
     gl.stop();
   } finally {
-    ov.classList.remove("show"); transitionBusy = false;
+    ov.classList.remove("show"); ov.setAttribute("aria-hidden", "true"); transitionBusy = false;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 }
@@ -2953,8 +2998,7 @@ function autoLoop() {
   if (begin) { if (ready(begin, 900 / autoSpeed)) begin.click(); return; }
   const choices = [...document.querySelectorAll('#choices-container button[onclick^="makeChoice"]')];
   if (choices.length && !locked) { const el = choices[0]; if (ready(el, 1100 / autoSpeed)) rnd(choices).click(); return; }
-  const nx = document.querySelector('#choices-container button[onclick="nextYear()"]');
-  if (nx && ready(nx, 800 / autoSpeed)) nx.click();
+  // makeChoice() kendi zamanlayıcısıyla sonraki yılı başlatır; ayrıca nextYear düğmesi aramaya gerek yoktur.
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape") { closeLog(); closeConfirm(); } });
 
@@ -2963,7 +3007,9 @@ const LANG = { "Hindistan": "Hintçe", "Çin": "Çince", "Amerika Birleşik Devl
 const FOOD = { "Hindistan": "baharatlı biryani", "Çin": "buharda mantı", "Amerika Birleşik Devletleri": "kızarmış tavuk ve waffle", "Endonezya": "nasi goreng", "Pakistan": "kuzu karahi", "Nijerya": "jollof pilavı", "Brezilya": "feijoada", "Bangladeş": "hilsa balığı", "Rusya": "pelmeni", "Meksika": "taco al pastor", "Etiyopya": "injera ve wot", "Japonya": "ramen", "Filipinler": "adobo", "Mısır": "koshari", "Demokratik Kongo": "muamba de poulet", "Vietnam": "pho", "Türkiye": "simit ve çay", "İran": "ghormeh sabzi", "Almanya": "currywurst", "Birleşik Krallık": "fish and chips", "Fransa": "kruvasan ve peynir tabağı", "Güney Kore": "kimchi jjigae" };
 
 function relocate(dest, costMul, keepSalary) {
-  const g = gameState, old = g.country, k = dest.baseIncome / old.baseIncome;
+  const g = gameState, old = g.country;
+  // baseIncome gerçek döviz kuru değil, ülkelerin oyun içi yıllık gelir ölçeğidir. Oran nominal FX değil, yaklaşık satın alma gücü eşlemesidir.
+  const k = dest.baseIncome / old.baseIncome;
   g.wealth = g.wealth * k - dest.baseIncome * costMul;
   g.maxW = g.maxW * k; g.hist.forEach(p => { p.w = p.w * k; });
   g.annualSalary = keepSalary ? Math.round(g.annualSalary * k) : 0;

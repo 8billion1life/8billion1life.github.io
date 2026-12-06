@@ -4130,7 +4130,7 @@ function assignArc(g) {
 }
 const _rbc15 = renderBirthCard;
 renderBirthCard = function () {
-  const g = gameState; if (g && !g.arc) assignArc(g);
+  const g = gameState; if (g && !g.arc) { assignArc(g); g.yroll = Math.random(); }
   _rbc15();
   if (!g || g.arc === "kla") return;
   const a = ARCS[g.arc], host = document.querySelector("#story-content .grid");
@@ -4245,13 +4245,14 @@ function yWeight(code, g) {
 function assignYArc(g) {
   const codes = Object.keys(YARCS), ws = codes.map(k => yWeight(k, g)), NONE = 5;
   const tot = ws.reduce((s, x) => s + x, 0) + NONE;
-  let r = Math.random() * tot, pick = "none";
+  const yr = (g.yroll != null ? g.yroll : Math.random()), sub = k => { const v = Math.sin((yr + k) * 12.9898 * 1e3) * 43758.5453; return v - Math.floor(v); };
+  let r = yr * tot, pick = "none";
   for (let i = 0; i < codes.length; i++) { r -= ws[i]; if (r <= 0) { pick = codes[i]; break; } }
   if (window.__forceYArc) pick = window.__forceYArc;
   g.yarc = pick; g.yarcAges = {};
   if (pick === "none") return;
   const win = [[21, 24], [25, 28], [29, 32], [33, 37], [38, 43], [44, 50]];
-  win.forEach((w, i) => { g.yarcAges[i + 1] = w[0] + Math.floor(Math.random() * (w[1] - w[0] + 1)); });
+  win.forEach((w, i) => { g.yarcAges[i + 1] = w[0] + Math.floor(sub(i + 1) * (w[1] - w[0] + 1)); });
   g.log.push({ age: g.age, title: "🧭 Hayat çizgin", text: YARCS[pick].name + ": " + YARCS[pick].pitch, res: "", place: g.country.flag + " " + g.city });
 }
 const _el16 = eligible;
@@ -4305,6 +4306,135 @@ function moodLocks() {
   const st = document.createElement("style");
   st.textContent = "#choices-container .dcard.locked{opacity:.5;filter:grayscale(.75);cursor:not-allowed;pointer-events:none}#choices-container .dcard .dc-lock{display:block;margin-top:2px;font-size:.72rem;font-weight:500;color:#94a3b8}";
   document.head.appendChild(st);
+})();
+
+// ================= Hayat Albümü + Günün Hayatı =================
+const Album = (() => {
+  const KEY = "b1h_album", DKEY = "b1h_daily";
+  const load = () => { const a = lsGet(KEY, null); return a && Array.isArray(a.lives) ? a : { v: 1, lives: [], arcs: {}, yarcs: {}, best: 0, total: 0 }; };
+  const save = a => lsSet(KEY, a);
+  const dailyLoad = () => { const d = lsGet(DKEY, null); return d && typeof d === "object" ? d : { last: "", streak: 0, results: {} }; };
+  const pad = n => String(n).padStart(2, "0");
+  const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const dayNo = (k = dayKey()) => { const [y, m, d] = k.split("-").map(Number); return Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(2026, 11, 6)) / 864e5) + 1; };
+  const prevKey = k => { const [y, m, d] = k.split("-").map(Number); return dayKey(new Date(y, m - 1, d - 1)); };
+  const seedOf = k => { let h = 7; for (const ch of "b1h-daily-" + k) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return String(100000000 + (h % 900000000)); };
+  const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+  const niceDay = k => { const [, m, d] = k.split("-").map(Number); return `${d} ${MONTHS[m - 1]}`; };
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function record(g, reason) {
+    if (!g || g._rec) return; g._rec = true;
+    try {
+      const a = load(), fresh = [];
+      const end = buildEnding();
+      if (g.arc && g.arc !== "kla" && ARCS[g.arc]) { if (!a.arcs[g.arc]) fresh.push(ARCS[g.arc].name); a.arcs[g.arc] = (a.arcs[g.arc] || 0) + 1; }
+      if (g.yarc && g.yarc !== "none" && YARCS[g.yarc]) { if (!a.yarcs[g.yarc]) fresh.push(YARCS[g.yarc].name); a.yarcs[g.yarc] = (a.yarcs[g.yarc] || 0) + 1; }
+      a.total = (a.total || 0) + 1; a.best = Math.max(a.best || 0, g.age);
+      a.lives.unshift({ t: Date.now(), age: g.age, flag: g.country.flag, cn: g.country.name, cls: g.cls, arc: g.arc || "", yarc: g.yarc || "", end: end.title, daily: g.daily || "" });
+      a.lives.length = Math.min(a.lives.length, 120);
+      save(a); g._fresh = fresh;
+      if (g.daily) {
+        const d = dailyLoad();
+        if (!d.results[g.daily]) {
+          d.results[g.daily] = { age: g.age, arc: g.arc || "", yarc: g.yarc || "", end: end.title };
+          d.streak = d.last === prevKey(g.daily) ? (d.streak || 0) + 1 : (d.last === g.daily ? d.streak : 1);
+          d.last = g.daily; g._dailyFirst = true;
+          const keys = Object.keys(d.results).sort(); while (keys.length > 60) delete d.results[keys.shift()];
+        }
+        g._streak = d.streak; lsSet(DKEY, d);
+      }
+    } catch (e) { /* albüm hatası oyunu bozmasın */ }
+  }
+
+  function startDaily() {
+    if (typeof transitionBusy !== "undefined" && transitionBusy) return;
+    const k = dayKey(), d = dailyLoad(), done = d.results[k];
+    const go = () => cinematicNewLife({ seed: seedOf(k), daily: k });
+    const msg = done ? `Bugünkü hayatını zaten ${done.age} yaşında tamamladın. Tekrar oynayabilirsin ama seri ve sonuç ilk denemene göre kalır.` : "Bugün herkes aynı ülkede, aynı ailede doğuyor. Kararların farklı olacak. Hazır mısın?";
+    if (gameState && gameState.active && gameState.age > 0) showConfirm("📅 Günün Hayatı", "Şu anki hayatın burada bırakılacak. " + msg, "📅 Başla", go);
+    else if (done) showConfirm("📅 Günün Hayatı", msg, "📅 Başla", go);
+    else go();
+  }
+
+  function dailyLabel() {
+    const d = dailyLoad(), k = dayKey(), r = d.results[k];
+    return r ? `📅 Günün Hayatı ✓ ${r.age} yaş` : "📅 Günün Hayatı" + (d.streak && (d.last === prevKey(k)) ? ` · 🔥${d.streak}` : "");
+  }
+
+  function badges(a) {
+    const n = Object.keys(a.arcs).length + Object.keys(a.yarcs).length, d = dailyLoad();
+    return [
+      { t: "📖 İlk Sayfa", d: "İlk hayatını albüme ekle", ok: a.total >= 1 },
+      { t: "🔁 Tutkun", d: "10 hayat tamamla", ok: a.total >= 10 },
+      { t: "🧭 Çizgi Avcısı", d: "8 farklı hayat çizgisi keşfet", ok: n >= 8 },
+      { t: "🗂️ Koleksiyoner", d: "20 farklı hayat çizgisi keşfet", ok: n >= 20 },
+      { t: "🎯 Hepsi Tamam", d: "28 çizginin hepsini keşfet", ok: n >= 28 },
+      { t: "🔥 Üç Günlük Seri", d: "Günün Hayatı'nı 3 gün üst üste tamamla", ok: (d.streak || 0) >= 3 },
+      { t: "🌟 Uzun Ömür", d: "Bir hayatta 90 yaşını gör", ok: a.best >= 90 }
+    ];
+  }
+
+  function open() {
+    const a = load(), d = dailyLoad(), keys = Object.keys(ARCS), ykeys = Object.keys(YARCS);
+    const nA = Object.keys(a.arcs).length, nY = Object.keys(a.yarcs).length;
+    const ach = savedAchievements(), cols = (typeof collection === "function" ? collection().length : 0);
+    const stat = (k, v) => `<div class="bg-slate-900/70 rounded-xl p-3 border border-slate-800 text-center"><div class="text-[10px] text-slate-500">${k}</div><div class="font-bold text-slate-100 text-base">${v}</div></div>`;
+    const tile = (map, code, tbl) => { const n = map[code]; return n ? `<div class="rounded-xl p-3 border border-indigo-500/40 bg-indigo-500/10"><div class="text-sm font-bold text-indigo-200">${esc(tbl[code].name)}</div><div class="text-[11px] text-slate-400 mt-0.5">${n}× yaşandı</div></div>`
+      : `<div class="rounded-xl p-3 border border-slate-800 bg-slate-900/40 opacity-60"><div class="text-sm font-bold text-slate-500">🔒 ???</div><div class="text-[11px] text-slate-600 mt-0.5">Henüz yaşanmadı</div></div>`; };
+    const badge = b => `<div class="rounded-xl p-2.5 border ${b.ok ? "border-amber-500/40 bg-amber-500/10" : "border-slate-800 bg-slate-900/40 opacity-60"}"><div class="text-xs font-bold ${b.ok ? "text-amber-300" : "text-slate-500"}">${b.ok ? b.t : "🔒 " + b.t.replace(/^\S+\s/, "")}</div><div class="text-[10px] text-slate-400">${b.d}</div></div>`;
+    const achH = ACH.map(x => ({ t: x.t, d: x.d, ok: ach.includes(x.id) }));
+    const recent = a.lives.slice(0, 20).map(l => { const nm = [(l.arc && ARCS[l.arc] ? ARCS[l.arc].name : ""), (l.yarc && YARCS[l.yarc] ? YARCS[l.yarc].name : "")].filter(Boolean).join(" → ");
+      return `<li class="py-2 border-b border-slate-800/60 text-xs"><span class="text-base">${l.flag || "🌍"}</span> <b class="text-amber-300">${l.age} yaş</b> · <span class="text-slate-300">${esc(l.end)}</span>${l.daily ? ` <span class="text-emerald-400">📅</span>` : ""}${nm ? `<div class="text-[11px] text-indigo-300 mt-0.5">🧭 ${esc(nm)}</div>` : ""}</li>`; }).join("") || `<li class="text-xs text-slate-500 py-3">Henüz tamamlanmış bir hayat yok. İlk hayatını bitirdiğinde burada görünecek.</li>`;
+    const el = document.getElementById("album-body");
+    el.innerHTML = `
+      <div class="grid grid-cols-3 gap-2">${stat("Hayat", a.total || 0)}${stat("En uzun ömür", (a.best || 0) + " yaş")}${stat("Çizgi", `${nA + nY}/${keys.length + ykeys.length}`)}${stat("Ülke", `${cols}/${countries.length}`)}${stat("Başarım", `${ach.length}/${ACH.length}`)}${stat("🔥 Seri", (d.streak || 0) + " gün")}</div>
+      <section><h4 class="text-xs font-bold tracking-widest text-slate-400 mb-2">ÇOCUKLUK ÇİZGİLERİ · ${nA}/${keys.length}</h4><div class="grid grid-cols-2 gap-2">${keys.map(k => tile(a.arcs, k, ARCS)).join("")}</div></section>
+      <section><h4 class="text-xs font-bold tracking-widest text-slate-400 mb-2">YETİŞKİN ÇİZGİLERİ · ${nY}/${ykeys.length}</h4><div class="grid grid-cols-2 gap-2">${ykeys.map(k => tile(a.yarcs, k, YARCS)).join("")}</div></section>
+      <section><h4 class="text-xs font-bold tracking-widest text-slate-400 mb-2">ALBÜM ROZETLERİ</h4><div class="grid grid-cols-2 gap-2">${badges(a).map(badge).join("")}</div></section>
+      <section><h4 class="text-xs font-bold tracking-widest text-slate-400 mb-2">BAŞARIMLAR</h4><div class="grid grid-cols-2 gap-2">${achH.map(badge).join("")}</div></section>
+      <section><h4 class="text-xs font-bold tracking-widest text-slate-400 mb-2">SON HAYATLAR</h4><ul>${recent}</ul></section>`;
+    showModal("album-modal");
+  }
+  const close = () => hideModal("album-modal");
+
+  function mount() {
+    const m = document.createElement("div"); m.id = "album-modal"; m.className = "fixed inset-0 bg-black/75 backdrop-blur-md z-[60] hidden items-center justify-center p-3"; m.style.display = "none";
+    m.innerHTML = `<div class="bg-cardbg border border-slate-700/80 rounded-3xl w-full max-w-2xl max-h-[88dvh] flex flex-col shadow-2xl fade-in"><div class="flex items-center justify-between p-4 sm:p-5 border-b border-slate-800"><div><h3 class="serif text-xl font-bold text-amber-300">📖 Hayat Albümü</h3><p class="text-[11px] text-slate-400">Yaşadığın hayatlar ve keşfettiğin çizgiler</p></div><button onclick="Album.close()" class="spd" aria-label="Kapat">✕</button></div><div id="album-body" class="overflow-y-auto p-4 sm:p-5 space-y-5 text-left" style="-webkit-overflow-scrolling: touch"></div></div>`;
+    m.addEventListener("click", e => { if (e.target === m) close(); });
+    document.body.appendChild(m);
+    document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    const row = () => `<div class="grid grid-cols-2 gap-2 max-w-md mx-auto"><button class="ctl" onclick="Album.open()">📖 <span>Albüm</span></button><button class="ctl alb-daily" onclick="Album.startDaily()">${dailyLabel()}</button></div>`;
+    const cb = document.getElementById("control-bar"); if (cb) cb.insertAdjacentHTML("beforeend", row());
+    const hero = document.querySelector("#story-content .mt-12"); if (hero) hero.insertAdjacentHTML("beforebegin", `<div class="mt-6">${row()}</div>`);
+  }
+  const share = () => { const g = gameState, d = dailyLoad(), r = g.daily && d.results[g.daily];
+    const nm = lifeArcText(); return `📅 Günün Hayatı #${dayNo(g.daily)} (${niceDay(g.daily)}) ${g.country.flag} ${g.country.name} · ${g.age} yaşında veda ettim${nm ? ` · 🧭 ${nm}` : ""}${(g._streak || (r && d.streak)) ? ` · 🔥 ${g._streak || d.streak} gün seri` : ""}. Aynı hayatı sen daha iyi yaşayabilir misin?`; };
+  return { open, close, startDaily, record, mount, dailyLabel, share, dayKey, dayNo, load };
+})();
+
+(function () {
+  // Başlatma: günlük hayat işareti
+  const _snl = startNewLife;
+  startNewLife = function (o) { _snl(o); if (o && typeof o === "object" && o.daily && gameState) gameState.daily = o.daily; };
+  // Ölüm: albüme yaz (başarımlardan önce)
+  const _tgo = triggerGameOver;
+  triggerGameOver = function (reason) { try { Album.record(gameState, reason); } catch (e) {} return _tgo(reason); };
+  // Paylaşım metni
+  const _st = shareText;
+  shareText = function () { return gameState && gameState.daily ? Album.share() : _st(); };
+  // Ölüm ekranı: albüm / günün hayatı düğmeleri + yeni çizgi bildirimi
+  const _sb = shareBlockHtml;
+  shareBlockHtml = function () {
+    const g = gameState, fresh = (g._fresh || []).length ? `<div class="text-sm text-indigo-200 bg-indigo-500/10 border border-indigo-500/30 rounded-2xl p-3 max-w-md mx-auto">🆕 Albüme yeni çizgi eklendi: <b>${g._fresh.join(", ")}</b></div>` : "";
+    const dl = g.daily ? `<div class="text-xs text-emerald-300 max-w-md mx-auto">${g._dailyFirst ? "📅 Günün Hayatı tamamlandı" + (g._streak ? ` · 🔥 ${g._streak} gün seri` : "") : "📅 Bu gün için ilk sonucun kayıtlı"}</div>` : "";
+    return fresh + dl + _sb() + `<div class="grid grid-cols-2 gap-2 max-w-md mx-auto mt-2"><button class="ctl" onclick="Album.open()">📖 <span>Hayat Albümü</span></button><button class="ctl" onclick="Album.startDaily()">${Album.dailyLabel()}</button></div>`;
+  };
+  // Yeni başarımlar
+  ACH.push(
+    { id: "arc8", t: "🧭 Çizgi Avcısı", d: "8 farklı hayat çizgisi keşfet", f: () => { const a = Album.load(); return Object.keys(a.arcs).length + Object.keys(a.yarcs).length >= 8; } },
+    { id: "arc20", t: "🗂️ Koleksiyoner", d: "20 farklı hayat çizgisi keşfet", f: () => { const a = Album.load(); return Object.keys(a.arcs).length + Object.keys(a.yarcs).length >= 20; } });
+  Album.mount();
 })();
 
     </script>

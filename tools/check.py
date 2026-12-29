@@ -8,13 +8,13 @@ ids = set(re.findall(r'["\']([a-z0-9_]+)["\']', html))
 for d in ("choices", "scenes"):
     p = os.path.join(root, "assets", d)
     for n in sorted(os.listdir(p)):
-        if n in (".gitkeep",): continue
+        if n == ".gitkeep" or n.endswith((".txt", ".md")): continue
         if n.endswith(".webp.webp") or ".webp." in n: err.append(f"{d}/{n}: çift uzantı")
         elif not re.fullmatch(r"[a-z0-9_]+\.webp", n): err.append(f"{d}/{n}: geçersiz ad (küçük harf, rakam, _ ve .webp olmalı)")
         elif d == "choices":
             m = re.fullmatch(r"(.+)_[a-d]\.webp", n)
             if not m: err.append(f"choices/{n}: seçenek adı _a/_b/_c/_d ile bitmeli (sahne resmi mi?)")
-            elif m.group(1) not in ids: warn.append(f"choices/{n}: '{m.group(1)}' diye bir olay yok")
+            elif m.group(1) not in ids and not m.group(1).startswith('world_'): warn.append(f"choices/{n}: '{m.group(1)}' diye bir olay yok")
         else:
             m = re.fullmatch(r"(.+?)(?:_[mf])?\.webp", n)
             if re.search(r"_[abcd]\.webp$", n): warn.append(f"scenes/{n}: sahne adı _a/_b/_c/_d ile bitiyor (seçenek resmi mi?)")

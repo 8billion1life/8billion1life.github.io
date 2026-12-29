@@ -13,6 +13,19 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="description" content="Dünyaya bir ülkede, bir ailede doğ; her yıl bir seçim yap. Hayatın kaç yıl sürecek? Ücretsiz hayat simülasyonu.">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="8 Milyar 1 Hayat">
+    <meta property="og:title" content="8 Milyar 1 Hayat — Doğduğun yeri sen seçmezsin">
+    <meta property="og:description" content="Her yıl bir seçim, her seçim bir bedel. Hayatın kaç yıl sürecek? Ücretsiz, tarayıcıda oyna.">
+    <meta property="og:image" content="https://8billion1life.github.io/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:locale" content="tr_TR">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="8 Milyar 1 Hayat — Doğduğun yeri sen seçmezsin">
+    <meta name="twitter:description" content="Her yıl bir seçim, her seçim bir bedel. Hayatın kaç yıl sürecek?">
+    <meta name="twitter:image" content="https://8billion1life.github.io/og-image.png">
     <title>8 Milyar 1 Hayat</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -2602,8 +2615,11 @@ async function renderShareCard() {
   // alt satır
   x.textAlign = "center"; x.fillStyle = "#94a3b8"; x.font = F(500, 28);
   const kd = g.family.filter(f => f.rel === "Oğul" || f.rel === "Kız").length;
-  x.fillText(`${g.job} · ${kd} çocuk · en yüksek birikim ${fmt(g.maxW)} ${cur}`, W / 2, 1258);
-  x.fillStyle = "#fbbf24"; x.font = F(700, 34); x.fillText("Sen bu hayatı daha iyi yaşayabilir misin?", W / 2, 1312);
+  const ech = typeof memEchoes === "function" ? memEchoes(g) : [];
+  if (ech.length) { let et = "🔁 " + ech[0].text; x.fillStyle = "#5eead4"; x.font = F(600, 27); while (et.length > 8 && x.measureText(et).width > 900) et = et.slice(0, -2); if (et !== "🔁 " + ech[0].text) et += "…"; x.fillText(et, W / 2, 1240); }
+  x.fillStyle = "#94a3b8"; x.font = F(500, 28);
+  x.fillText(`${g.job} · ${kd} çocuk · en yüksek birikim ${fmt(g.maxW)} ${cur}`, W / 2, ech.length ? 1282 : 1258);
+  x.fillStyle = "#fbbf24"; x.font = F(700, 34); x.fillText("Sen bu hayatı daha iyi yaşayabilir misin?", W / 2, ech.length ? 1328 : 1312);
   return new Promise(res => cv.toBlob(res, "image/png"));
 }
 async function shareLife() {
@@ -4512,6 +4528,79 @@ makeChoice = function (i) {
   }
   return r;
 };
+
+
+// ================= Geri dönüşler: ending, paylaşım, albüm =================
+const MEMECHO = {
+  m01: ["Borç verdiğin arkadaşın iyiliğini geri ödedi", "Borç vermediğin arkadaşınla yollar ayrıldı"],
+  m02: ["Komşu teyzenin hatırası yıllar sonra sana ulaştı", "Teyzenin dairesi satılıkken yanından geçip gittin"],
+  m03: ["Öğretmeninin açtığı kapı seni buldu", "Öğretmenine teşekkürün geç kaldı"],
+  m04: ["Okulda araya girdiğin çocuk seni unutmadı", "Köşedeki çocuğu hiç unutamadın"],
+  m05: ["Sırrı saklamak güveni yıllar sonra geri getirdi", "Ağzından kaçan sır bir dostluğu bitirdi"],
+  m06: ["Rafa kaldırmadığın tutku sahneye döndü", "Rafa kaldırdığın tutku radyoda seni çağırdı"],
+  m07: ["Ebeveynine ayırdığın zaman son yıllarına huzur oldu", "Ertelediğin ziyaretler pişmanlığa döndü"],
+  m08: ["Doğru bildiğin için ayağa kalkman karşılığını buldu", "Susmanın yankısı sana geri döndü"],
+  m09: ["Dürüst veda yıllar sonra tatlı bir tesadüfe döndü", "Mesajla bitirdiğin ilişki hâlâ bir düğüm"],
+  m10: ["İlk birikimin yıllar sonra sana kapı açtı", "Biriktirmediğin yıllar bir faturayla geri geldi"],
+  m11: ["Yabancıya yardımın beklenmedik bir kapı açtı", "Yardım etmediğin yolcunun yüzü aklından çıkmadı"],
+  m12: ["Kurtardığın mahalle kahvesi seni kutladı", "Kapanan mahalle kahvesinin yerinde yeller esti"]
+};
+function memEchoes(g) {
+  g = g || gameState; const out = [];
+  if (!g || !g.last) return out;
+  Object.keys(MEMECHO).forEach(code => {
+    [["ra", 0], ["rb", 1]].forEach(([suf, f]) => {
+      if (g.last[code + "_" + suf] !== undefined) out.push({ code, good: f === 0, key: code + (f === 0 ? "a" : "b"), age: g.last[code + "_" + suf], text: MEMECHO[code][f] });
+    });
+  });
+  return out.sort((a, b) => a.age - b.age);
+}
+(function () {
+  const _sb20 = shareBlockHtml;
+  shareBlockHtml = function () {
+    const e = memEchoes(); let blk = "";
+    if (e.length) blk = `<div class="max-w-md mx-auto text-left bg-teal-500/10 border border-teal-500/30 rounded-2xl p-3"><div class="text-[11px] font-bold tracking-widest text-teal-300 mb-1.5">🔁 SEÇİMLERİNİN GERİ DÖNÜŞÜ</div><ul class="space-y-1">${e.slice(0, 4).map(x => `<li class="text-xs text-slate-200"><b class="text-teal-300">${x.age} yaş</b> · ${x.text}</li>`).join("")}</ul></div>`;
+    return blk + _sb20();
+  };
+  const _st20 = shareText;
+  shareText = function () {
+    const e = memEchoes(), t = _st20();
+    return e.length ? t + " 🔁 " + e[0].text + "." : t;
+  };
+  const _rec = Album.record;
+  Album.record = function (g, reason) {
+    const first = !!(g && !g._rec);
+    const r = _rec.apply(this, arguments);
+    if (first && g) {
+      try {
+        const e = memEchoes(g); if (!e.length) return r;
+        const a = Album.load(); a.echo = a.echo || {};
+        e.forEach(x => { a.echo[x.key] = (a.echo[x.key] || 0) + 1; });
+        if (a.lives[0]) a.lives[0].echo = e.map(x => x.key);
+        lsSet("b1h_album", a);
+      } catch (err) {}
+    }
+    return r;
+  };
+  const _open = Album.open;
+  Album.open = function () {
+    _open.apply(this, arguments);
+    try {
+      const a = Album.load(), ec = a.echo || {}, keys = [];
+      Object.keys(MEMECHO).forEach(c => { keys.push(c + "a", c + "b"); });
+      const n = keys.filter(k => ec[k]).length;
+      const tile = k => { const c = k.slice(0, 3), f = k.endsWith("a") ? 0 : 1;
+        return ec[k] ? `<div class="rounded-xl p-2.5 border ${f ? "border-rose-500/40 bg-rose-500/10" : "border-teal-500/40 bg-teal-500/10"}"><div class="text-[11px] font-bold ${f ? "text-rose-200" : "text-teal-200"}">${f ? "↩️" : "🔁"} ${MEMECHO[c][f]}</div><div class="text-[10px] text-slate-400 mt-0.5">${ec[k]}× yaşandı</div></div>`
+          : `<div class="rounded-xl p-2.5 border border-slate-800 bg-slate-900/40 opacity-60"><div class="text-[11px] font-bold text-slate-500">🔒 ???</div><div class="text-[10px] text-slate-600">Henüz yaşanmadı</div></div>`; };
+      const el = document.getElementById("album-body"), last = el && el.lastElementChild;
+      if (last) last.insertAdjacentHTML("beforebegin", `<section><h4 class="text-xs font-bold tracking-widest text-slate-400 mb-2">GERİ DÖNÜŞLER · ${n}/${keys.length}</h4><div class="grid grid-cols-2 gap-2">${keys.map(tile).join("")}</div></section>`);
+    } catch (err) {}
+  };
+  const nEcho = () => Object.keys((Album.load().echo) || {}).length;
+  ACH.push(
+    { id: "echo3", t: "🔁 Kelebek Etkisi", d: "3 farklı geri dönüş yaşa", f: () => nEcho() >= 3 },
+    { id: "echo12", t: "🕰️ Zamanın Tanığı", d: "12 farklı geri dönüş yaşa", f: () => nEcho() >= 12 });
+})();
 
     </script>
 </body>
